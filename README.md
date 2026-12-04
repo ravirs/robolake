@@ -56,6 +56,32 @@ Select **ALOHA cube transfer** in the viewer. Refresh the page if the viewer was
 
 The adapter uses revision `6a43d500f101255823a9d2b9dc244eeb01a2cd31` and verifies decoded video timestamps against the episode’s Parquet steps. It preserves the raw shards and source metadata as content-addressed objects. The dataset card identifies the license as MIT and attributes the demonstrations to Tony Zhao, Vikash Kumar, Sergey Levine, and Chelsea Finn. [Dataset card and attribution](https://huggingface.co/datasets/lerobot/aloha_sim_transfer_cube_human), [LeRobotDataset v3 format](https://huggingface.co/docs/lerobot/lerobot-dataset-v3)
 
+## Validation rules
+
+An episode is quarantined when any rule fails. Rules version 3 applies the checks below. The thresholds are constants in `robolake/episode.py`. If you change one, bump `RULES_VERSION` and run `revalidate`.
+
+| Rule | Quarantines an episode when |
+| --- | --- |
+| `empty_trajectory` | It has no steps. |
+| `step_index` | Step indices don't start at 0 or aren't contiguous. |
+| `timestamp_order` | Step timestamps are negative or don't strictly increase. |
+| `channel_shape` | A step doesn't have one state value and one action value per channel. |
+| `nonfinite_signal` | A state or action value is missing, NaN, or infinite. |
+| `action_bounds` | An action is outside the bounds the source declares. Skipped when the source declares none. |
+| `fps_mismatch` | The median step interval is more than 5% away from the declared frame rate, or the declared rate isn't positive. |
+| `step_gap` | Two consecutive steps are more than 1.5 frame periods apart. |
+| `short_episode` | It lasts less than 1 second. |
+| `stale_state` | The whole state vector stays identical for at least 0.5 s while the actions change, which points to a frozen sensor or logger. |
+| `idle_episode` | No state channel moves more than 0.001 during the episode. |
+| `speed_limit` | A state channel moves faster than the per-second limit the source declares. Skipped when the source declares none. |
+| `missing_camera` | The camera asset is missing or empty. |
+| `frame_count` | The episode has a different number of camera frames than steps. |
+| `camera_timeline` | A frame timestamp falls outside the episode range, or the timestamps don't strictly increase. |
+| `frame_gap` | Two consecutive camera frames are more than 1.5 frame periods apart. |
+| `clock_skew` | A camera frame and its step differ by more than 10 ms. Measured only when every step has a frame. |
+
+The gap checks run only after the steps confirm the declared frame rate, so a mislabeled rate reports `fps_mismatch` alone. The synthetic sample declares speed limits of 1.5 per second for the arms and 4.0 per second for the grippers. The ALOHA import declares no action bounds or speed limits.
+
 ## Inspect or verify a version
 
 ```sh
@@ -71,7 +97,7 @@ When the validation rules change, `revalidate` applies them to every stored reco
 
 A version holds one recording for each source episode. A correction replaces its parent even if the correction fails validation. To fix a failed correction, ingest a correction of that correction. If two revisions of the same episode aren't linked by a correction, `publish` stops with an error instead of including both.
 
-Catalogs created by RoboLake 1.x use an older format and can't be opened by 2.x. Choose a new directory with `--root`, or move `.robolake/` aside and import again.
+Catalogs created by RoboLake 1.x or by an earlier 2.0 development build use an older format and can't be opened by this version. Choose a new directory with `--root`, or move `.robolake/` aside and import again.
 
 Use `python -m robolake --root PATH COMMAND` to choose a different catalog directory. The local viewer binds to loopback by default.
 

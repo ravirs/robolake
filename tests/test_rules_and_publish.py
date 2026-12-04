@@ -141,7 +141,7 @@ class CatalogFormatTests(unittest.TestCase):
                            "manifest_sha256 TEXT NOT NULL, manifest BLOB NOT NULL)")
                 db.execute("INSERT INTO episodes VALUES ('a', 'demo', 'b', '{}')")
             db.close()
-            with self.assertRaisesRegex(CatalogError, "created by RoboLake 1.x"):
+            with self.assertRaisesRegex(CatalogError, "created by an earlier version of RoboLake"):
                 Catalog(root)
 
     def test_reopening_a_current_catalog_keeps_its_data(self):

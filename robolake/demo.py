@@ -9,6 +9,8 @@ FPS = 25
 STEP_COUNT = 120
 FRAME_US = 1_000_000 // FPS
 CHANNELS = ("left_reach", "right_reach", "left_gripper", "right_gripper")
+# About twice the fastest motion in the synthetic episodes, in units per second.
+SPEED_LIMITS = (1.5, 1.5, 4.0, 4.0)
 
 
 def demo_pose(episode: int, index: int) -> tuple[float, ...]:
@@ -54,6 +56,7 @@ def sample_episode(catalog: Catalog, number: int) -> Episode:
         steps=steps,
         camera=camera,
         action_bounds=(0.0, 1.0),
+        speed_limits=SPEED_LIMITS,
     )
 
 

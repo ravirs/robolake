@@ -6,8 +6,10 @@ All notable changes to RoboLake are documented here. The project uses [semantic 
 
 ### Changed
 
+- Rules version 3 adds seven validation rules (listed under Added). `clock_skew` is now measured only when every step has a camera frame, so one dropped frame no longer also reports a skew.
+- Episodes can declare per-channel `speed_limits`, which the manifest stores (episode schema 3, catalog format 3). Catalogs from earlier 2.0 development builds are refused with instructions, like 1.x catalogs.
 - Validation reports are stored separately from episodes, one for each rules version. Changing the rules no longer makes existing episodes impossible to ingest again. Each dataset version records the rules version it used and points to every report by SHA-256, and `verify` checks those reports.
-- Episode manifests store the validation inputs (`action_bounds`) and no longer embed the validation result. Episode schema and rules version are now 2.
+- Episode manifests store the validation inputs (`action_bounds`) and no longer embed the validation result.
 - A correction now replaces its parent whether or not it passes validation. Each parent can have one correction, so a failed correction is fixed by correcting the correction.
 - Catalogs record their format version. RoboLake 2.x refuses 1.x catalogs with instructions instead of mixing the two formats.
 
@@ -19,9 +21,11 @@ All notable changes to RoboLake are documented here. The project uses [semantic 
 
 ### Added
 
+- Seven validation rules, each tested with a synthetic fault: `fps_mismatch`, `step_gap`, `frame_gap`, `stale_state`, `idle_episode`, `short_episode`, and `speed_limit` (when the source declares limits). The README lists every rule and its threshold.
+- The synthetic sample declares speed limits of 1.5 per second for the arms and 4.0 per second for the grippers, about twice their fastest motion.
 - `python -m robolake revalidate DATASET` applies the current rules to every stored recording.
 - GitHub Actions CI runs the tests on Python 3.11 to 3.14 and checks that `docs/` matches a fresh `export-pages` build.
-- 10 new tests covering rules versions, publish membership, corrections, and catalog format.
+- 22 new tests covering rules versions, publish membership, corrections, catalog format, and each validation rule.
 
 ## [1.0.0] - 2026-12-04
 
