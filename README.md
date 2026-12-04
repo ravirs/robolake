@@ -62,9 +62,16 @@ The adapter uses revision `6a43d500f101255823a9d2b9dc244eeb01a2cd31` and verifie
 python -m robolake catalog
 python -m robolake manifest VERSION_ID
 python -m robolake verify VERSION_ID
+python -m robolake revalidate demo
 ```
 
-Use the full version ID printed by ingestion or listed in the catalog. The viewer also offers the manifest as a JSON download. A manifest pins eligible episodes, group-based train and validation assignments, and quarantine records. Each record points to its trajectory and original assets by SHA-256. Repeating an import and publish with the same inputs returns the same version ID.
+Use the full version ID printed by ingestion or listed in the catalog. The viewer also offers the manifest as a JSON download. A manifest pins eligible episodes, group-based train and validation assignments, quarantine records, and the validation rules version. Each record points to its episode manifest, validation report, trajectory, and original assets by SHA-256. Repeating an import and publish with the same inputs returns the same version ID.
+
+When the validation rules change, `revalidate` applies them to every stored recording, and the next `publish` creates a version under the new rules. Earlier versions keep the reports they were published with.
+
+A version holds one recording for each source episode. A correction replaces its parent even if the correction fails validation. To fix a failed correction, ingest a correction of that correction. If two revisions of the same episode aren't linked by a correction, `publish` stops with an error instead of including both.
+
+Catalogs created by RoboLake 1.x use an older format and can't be opened by 2.x. Choose a new directory with `--root`, or move `.robolake/` aside and import again.
 
 Use `python -m robolake --root PATH COMMAND` to choose a different catalog directory. The local viewer binds to loopback by default.
 
@@ -74,6 +81,8 @@ Use `python -m robolake --root PATH COMMAND` to choose a different catalog direc
 python -m unittest discover -s tests
 ```
 
+Pull requests run the tests on Python 3.11 to 3.14 and check that `docs/` matches a fresh `export-pages` build.
+
 The local milestone exercises the episode, validation, and version contracts. The next infrastructure milestone adds Kafka delivery and Spark/Delta processing around those contracts. ACT training and simulator evaluation build on the published dataset versions.
 
 ## GitHub Pages
@@ -81,8 +90,11 @@ The local milestone exercises the episode, validation, and version contracts. Th
 Regenerate the browser demo from the repository root. Replace `OWNER/NAME` with the GitHub repository for the site.
 
 ```sh
+rm -rf docs/data
 python -m robolake export-pages --output docs --repository OWNER/NAME
 python -m http.server 8000 --directory docs
 ```
+
+Removing `docs/data` first clears files left over from earlier dataset versions.
 
 Open `http://127.0.0.1:8000` to preview the generated files. In the GitHub repository, use **Settings → Pages → Deploy from a branch** and select **main** and **/docs**. The published files contain the generated synthetic case, camera clips, and dataset manifests. [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)

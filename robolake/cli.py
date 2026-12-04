@@ -31,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("catalog", help="List local datasets and versions")
     publish = commands.add_parser("publish", help="Publish or replay a dataset snapshot")
     publish.add_argument("dataset", choices=DATASETS)
+    revalidate = commands.add_parser("revalidate", help="Apply the current validation rules to a dataset")
+    revalidate.add_argument("dataset", choices=DATASETS)
     manifest = commands.add_parser("manifest", help="Print a pinned dataset manifest")
     manifest.add_argument("version")
     verify = commands.add_parser("verify", help="Check the checksums of a dataset version and its assets")
@@ -62,6 +64,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(catalog.index(), indent=2))
             case "publish":
                 print_version(catalog.publish(args.dataset))
+            case "revalidate":
+                counts = catalog.revalidate(args.dataset)
+                print(f"Rules v{counts['rules_version']}: {counts['validated']} validated · "
+                      f"{counts['quarantined']} quarantined recordings in {args.dataset}")
             case "manifest":
                 print(json.dumps(catalog.version(args.version), indent=2))
             case "verify":

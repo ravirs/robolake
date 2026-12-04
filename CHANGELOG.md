@@ -2,6 +2,27 @@
 
 All notable changes to RoboLake are documented here. The project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased] - v2 development
+
+### Changed
+
+- Validation reports are stored separately from episodes, one for each rules version. Changing the rules no longer makes existing episodes impossible to ingest again. Each dataset version records the rules version it used and points to every report by SHA-256, and `verify` checks those reports.
+- Episode manifests store the validation inputs (`action_bounds`) and no longer embed the validation result. Episode schema and rules version are now 2.
+- A correction now replaces its parent whether or not it passes validation. Each parent can have one correction, so a failed correction is fixed by correcting the correction.
+- Catalogs record their format version. RoboLake 2.x refuses 1.x catalogs with instructions instead of mixing the two formats.
+
+### Fixed
+
+- `publish` no longer includes two revisions of the same source episode. Unlinked revisions now stop the publish with an error.
+- A failed correction no longer leaves two quarantine entries for one episode.
+- A NaN or infinite action reports `nonfinite_signal` only, not `action_bounds` as well.
+
+### Added
+
+- `python -m robolake revalidate DATASET` applies the current rules to every stored recording.
+- GitHub Actions CI runs the tests on Python 3.11 to 3.14 and checks that `docs/` matches a fresh `export-pages` build.
+- 10 new tests covering rules versions, publish membership, corrections, and catalog format.
+
 ## [1.0.0] - 2026-12-04
 
 First public release.

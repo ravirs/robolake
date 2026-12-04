@@ -9,10 +9,12 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .episode import SCHEMA_VERSION, Asset, Episode, Step, validate
+from . import episode as rules
+from .episode import SCHEMA_VERSION, Asset, Camera, Episode, Step, validate
 
 SHA256 = re.compile(r"[a-f0-9]{64}")
 DATASETS = {"demo": "Synthetic cube transfer", "aloha": "ALOHA cube transfer"}
+CATALOG_FORMAT = 2
 
 
 class CatalogError(Exception):
@@ -36,6 +38,36 @@ def step_payload(step: Step) -> dict:
     }
 
 
+def stored_episode(manifest: dict, steps: list[dict]) -> Episode:
+    """Rebuild an episode's validation inputs from its stored manifest and trajectory."""
+    source = manifest["source"]
+    camera = manifest["camera"]
+    bounds = manifest["action_bounds"]
+    return Episode(
+        dataset=manifest["dataset"],
+        source_uri=source["uri"],
+        revision=source["revision"],
+        source_license=source["license"],
+        number=source["episode"],
+        task=manifest["task"],
+        robot=manifest["robot"],
+        fps=manifest["fps"],
+        channels=tuple(manifest["channels"]),
+        steps=tuple(
+            Step(step["index"], step["time_us"], tuple(step["state"]), tuple(step["action"]))
+            for step in steps
+        ),
+        camera=None if camera is None else Camera(
+            asset=Asset(**camera["asset"]),
+            start_us=camera["start_us"],
+            end_us=camera["end_us"],
+            frame_pts_us=tuple(camera["frame_pts_us"]),
+            clock_offset_us=camera["clock_offset_us"],
+        ),
+        action_bounds=None if bounds is None else (bounds[0], bounds[1]),
+    )
+
+
 class Catalog:
     def __init__(self, root: Path):
         self.root = root.resolve()
@@ -43,6 +75,16 @@ class Catalog:
         self.database = self.root / "catalog.sqlite3"
         self.objects.mkdir(parents=True, exist_ok=True)
         with self.connection() as db:
+            catalog_format = db.execute("PRAGMA user_version").fetchone()[0]
+            if catalog_format > CATALOG_FORMAT:
+                raise CatalogError(f"The catalog in {self.root} needs a newer version of RoboLake.")
+            if catalog_format < CATALOG_FORMAT and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'episodes'"
+            ).fetchone() and db.execute("SELECT 1 FROM episodes LIMIT 1").fetchone():
+                raise CatalogError(
+                    f"The catalog in {self.root} was created by RoboLake 1.x and can't be upgraded in place. "
+                    "Choose a new directory with --root, or move this one aside and import again."
+                )
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS episodes (
                     id TEXT PRIMARY KEY,
@@ -60,7 +102,15 @@ class Catalog:
                     parent_id TEXT PRIMARY KEY,
                     episode_id TEXT NOT NULL UNIQUE
                 );
+                CREATE TABLE IF NOT EXISTS validations (
+                    episode_id TEXT NOT NULL,
+                    rules_version INTEGER NOT NULL,
+                    report_sha256 TEXT NOT NULL,
+                    report BLOB NOT NULL,
+                    PRIMARY KEY (episode_id, rules_version)
+                );
             """)
+            db.execute(f"PRAGMA user_version = {CATALOG_FORMAT}")
 
     @contextmanager
     def connection(self):
@@ -104,6 +154,29 @@ class Catalog:
                 staged.close()
                 temporary.unlink(missing_ok=True)
 
+    def _validation(self, db: sqlite3.Connection, record: dict, manifest_sha: str,
+                    steps: list[dict] | None = None) -> tuple[str, dict]:
+        """Return the episode's report under the current rules, validating it first if needed."""
+        query = "SELECT report_sha256, report FROM validations WHERE episode_id = ? AND rules_version = ?"
+        key = (record["id"], rules.RULES_VERSION)
+        row = db.execute(query, key).fetchone()
+        if row is None:
+            if steps is None:
+                steps = json.loads(self.object_path(record["trajectory"]["sha256"]).read_bytes())
+            report = {
+                "episode_id": record["id"],
+                "episode_manifest_sha256": manifest_sha,
+                **validate(stored_episode(record, steps)),
+            }
+            encoded = canonical_json(report)
+            report_sha = self._put_bytes(iter((encoded,))).sha256
+            db.execute(
+                "INSERT INTO validations VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                (*key, report_sha, encoded),
+            )
+            row = db.execute(query, key).fetchone()
+        return row[0], json.loads(row[1])
+
     def ingest(self, episode: Episode) -> dict:
         source = {
             "uri": episode.source_uri,
@@ -113,7 +186,8 @@ class Catalog:
         }
         identity = digest(canonical_json([episode.source_uri, episode.revision, episode.number]))
         group = digest(canonical_json([episode.source_uri, episode.number]))
-        trajectory = self.put_json([step_payload(step) for step in episode.steps])
+        steps = [step_payload(step) for step in episode.steps]
+        trajectory = self.put_json(steps)
         manifest = {
             "schema_version": SCHEMA_VERSION,
             "id": identity,
@@ -130,8 +204,8 @@ class Catalog:
             ),
             "trajectory": asdict(trajectory),
             "camera": asdict(episode.camera) if episode.camera else None,
+            "action_bounds": episode.action_bounds,
             "raw_assets": {name: asdict(asset) for name, asset in episode.raw_assets.items()},
-            "validation": validate(episode),
         }
         with self.connection() as db:
             correction = episode.correction
@@ -159,7 +233,9 @@ class Catalog:
             ).fetchone()[0]
             if existing != manifest_sha:
                 raise CatalogError(f"Episode {episode.number} conflicts with its existing source identity.")
-            if correction is not None and manifest["validation"]["status"] == "validated":
+            if correction is not None:
+                # A correction replaces its parent whether or not it passes validation,
+                # so each physical episode has one current recording.
                 db.execute(
                     "INSERT INTO supersessions VALUES (?, ?) ON CONFLICT(parent_id) DO NOTHING",
                     (correction.parent_id, identity),
@@ -168,8 +244,10 @@ class Catalog:
                     "SELECT episode_id FROM supersessions WHERE parent_id = ?", (correction.parent_id,)
                 ).fetchone()[0]
                 if successor != identity:
-                    raise CatalogError("This episode already has a validated correction.")
-        return manifest
+                    raise CatalogError("This episode already has a correction. Correct its latest recording instead.")
+            record = json.loads(encoded)
+            report_sha, report = self._validation(db, record, manifest_sha, steps)
+        return {**record, "manifest_sha256": manifest_sha, "validation": report, "validation_sha256": report_sha}
 
     def publish(self, dataset: str) -> dict:
         with self.connection() as db:
@@ -177,16 +255,29 @@ class Catalog:
             rows = db.execute("""
                 SELECT manifest_sha256, manifest FROM episodes
                 WHERE dataset = ? AND id NOT IN (SELECT parent_id FROM supersessions)
-            """, (dataset,))
+            """, (dataset,)).fetchall()
+            groups: dict[str, list[tuple[str, dict]]] = {}
+            for key, raw in rows:
+                recording = json.loads(raw)
+                groups.setdefault(recording["group"], []).append((key, recording))
+            for candidates in groups.values():
+                if len(candidates) > 1:
+                    number = candidates[0][1]["source"]["episode"]
+                    revisions = ", ".join(sorted(recording["source"]["revision"] for _, recording in candidates))
+                    raise CatalogError(
+                        f"Episode {number} has {len(candidates)} recordings that don't supersede each other "
+                        f"(revisions {revisions}). Ingest the newer recording as a correction of the older one."
+                    )
             recordings = sorted(
-                ((key, json.loads(raw)) for key, raw in rows),
+                (candidates[0] for candidates in groups.values()),
                 key=lambda item: (item[1]["source"]["episode"], item[1]["id"]),
             )
             members = []
             quarantined = []
             for key, recording in recordings:
-                entry = {"id": recording["id"], "manifest_sha256": key}
-                if recording["validation"]["status"] == "validated":
+                report_sha, report = self._validation(db, recording, key)
+                entry = {"id": recording["id"], "manifest_sha256": key, "validation_sha256": report_sha}
+                if report["status"] == "validated":
                     entry["split"] = "validation" if int(recording["group"][:2], 16) < 51 else "train"
                     members.append(entry)
                 else:
@@ -196,6 +287,7 @@ class Catalog:
             manifest = {
                 "schema_version": SCHEMA_VERSION,
                 "dataset": dataset,
+                "rules_version": rules.RULES_VERSION,
                 "episodes": members,
                 "quarantined": quarantined,
             }
@@ -206,13 +298,29 @@ class Catalog:
             )
         return {"id": version, **manifest}
 
+    def revalidate(self, dataset: str) -> dict:
+        """Apply the current rules to every recording of a dataset and count the outcomes."""
+        counts = {"rules_version": rules.RULES_VERSION, "validated": 0, "quarantined": 0}
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT manifest_sha256, manifest FROM episodes WHERE dataset = ?", (dataset,)
+            ).fetchall()
+            if not rows:
+                raise CatalogError(f"No episodes have been ingested for dataset {dataset!r}.")
+            for key, raw in rows:
+                _, report = self._validation(db, json.loads(raw), key)
+                counts[report["status"]] += 1
+        return counts
+
     def index(self) -> list[dict]:
         collections = {}
         with self.connection() as db:
-            db.execute("BEGIN")
-            rows = db.execute("SELECT manifest FROM episodes ORDER BY rowid")
-            for (raw,) in rows:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("SELECT manifest_sha256, manifest FROM episodes ORDER BY rowid").fetchall()
+            for key, raw in rows:
                 record = json.loads(raw)
+                _, report = self._validation(db, record, key)
                 dataset = record["dataset"]
                 collection = collections.setdefault(dataset, {
                     "id": dataset, "name": DATASETS.get(dataset, dataset),
@@ -222,7 +330,7 @@ class Catalog:
                     "id": record["id"],
                     "number": record["source"]["episode"],
                     "task": record["task"],
-                    "status": record["validation"]["status"],
+                    "status": report["status"],
                     "duration_us": record["duration_us"],
                     "corrected": "correction" in record,
                 })
@@ -235,11 +343,15 @@ class Catalog:
     def recording(self, identity: str) -> dict:
         with self.connection() as db:
             row = db.execute("SELECT manifest_sha256, manifest FROM episodes WHERE id = ?", (identity,)).fetchone()
-        if row is None:
-            raise CatalogError("Episode not found.")
-        manifest = json.loads(row[1])
-        steps = json.loads(self.object_path(manifest["trajectory"]["sha256"]).read_bytes())
-        return {**manifest, "manifest_sha256": row[0], "steps": steps}
+            if row is None:
+                raise CatalogError("Episode not found.")
+            manifest = json.loads(row[1])
+            steps = json.loads(self.object_path(manifest["trajectory"]["sha256"]).read_bytes())
+            report_sha, report = self._validation(db, manifest, row[0], steps)
+        return {
+            **manifest, "manifest_sha256": row[0], "validation": report,
+            "validation_sha256": report_sha, "steps": steps,
+        }
 
     def version(self, version: str) -> dict:
         with self.connection() as db:
@@ -250,8 +362,9 @@ class Catalog:
 
     def verify(self, version: str) -> int:
         manifest = self.version(version)
-        keys = {version}
-        pending = [entry["manifest_sha256"] for entry in manifest["episodes"] + manifest["quarantined"]]
+        entries = manifest["episodes"] + manifest["quarantined"]
+        keys = {version, *(entry["validation_sha256"] for entry in entries)}
+        pending = [entry["manifest_sha256"] for entry in entries]
         while pending:
             key = pending.pop()
             if key in keys:
