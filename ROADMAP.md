@@ -44,22 +44,29 @@ The first four findings were reproduced with scripts against v1.0.0.
 
 ## v2 feature candidates
 
-### v2.0: Trustworthy versions (proposed scope)
+### v2.0.0: Trustworthy versions (released 2026-12-04)
 
-1. **Done.** **Rule versioning and `revalidate`** (fixes #1). Re-run new rules over existing episodes without changing their identity, and publish a new version that records which rules it used.
-2. **Done.** **New validation rules**, each with a synthetic fixture. Rules version 3 adds `fps_mismatch`, `step_gap`, `frame_gap`, `stale_state`, `idle_episode`, `short_episode`, and `speed_limit`. Still open:
-   - Pixel-level duplicate frames. This needs decoded video; `stale_state` covers frozen robot signals.
-   - Gripper saturation. This needs each channel's role (arm joint or gripper) in the episode schema.
-   - A maximum episode length. This needs a per-task limit from the source.
-3. **Done.** **Version diff.** `robolake diff V1 V2` and a viewer panel show episodes that were added, removed, corrected, moved between quarantine and membership, or moved between splits.
-4. **Quarantine triage.** Show counts by rule, sort episodes by severity, and attach reviewer notes (for example "accept" or "needs re-record") to an episode.
-5. **Version-pinned LeRobot export.** `robolake export VERSION --format lerobot` meets the PRD's "retrieve export by version" requirement.
-6. **Viewer usability:**
+- Rule versioning and `revalidate` (finding #1)
+- Seven validation rules in rules version 3: `fps_mismatch`, `step_gap`, `frame_gap`, `stale_state`, `idle_episode`, `short_episode`, and `speed_limit`
+- Version diff: `robolake diff` and the viewer's **Changes** panel
+- One recording per episode in a version (finding #2), corrections that always replace their parent (finding #3), one report for a NaN action (finding #4), and CI that also checks `docs/` (finding #10)
+
+### v2.1: Next
+
+1. **Check the rules against real data.** Import the ALOHA episodes and confirm the rules version 3 checks don't quarantine good episodes. Tune the thresholds if they do. So far the new rules are tested on synthetic faults only.
+2. **Quarantine triage.** Show counts by rule, sort episodes by severity, and attach reviewer notes (for example "accept" or "needs re-record") to an episode.
+3. **Version-pinned LeRobot export.** `robolake export VERSION --format lerobot` meets the PRD's "retrieve export by version" requirement.
+4. **Viewer usability:**
    - Deep links (`#version=…&episode=…&step=…`)
    - Keyboard controls (Space to play, arrow keys to step frames)
    - Playback speed
    - Per-frame skew chart
    - Multiple channels overlaid on one chart
+5. **More validation rules:**
+   - Pixel-level duplicate frames. This needs decoded video; `stale_state` covers frozen robot signals.
+   - Gripper saturation. This needs each channel's role (arm joint or gripper) in the episode schema.
+   - A maximum episode length. This needs a per-task limit from the source.
+6. **Remaining review findings:** checksum-pinned ALOHA downloads (#5), a `gc` command for orphaned objects (#6), `--host` for `demo --serve` (#7), the chart's stack overflow on very long episodes (#8), the rest of the test coverage (#9), and a license (#11).
 
 ### v2.x: Scale and more sources
 
@@ -77,5 +84,5 @@ The first four findings were reproduced with scripts against v1.0.0.
 ## Branching and releases
 
 - `main` holds the latest release. GitHub Pages serves `main:/docs`, so the live demo always matches a release.
-- `v2` is the integration branch for v2.0 work. Feature branches open pull requests into `v2`. When v2.0 is ready, `v2` merges into `main` and is tagged `v2.0.0`.
-- Fixes for v1 can ship as `v1.0.x` tags from `main`.
+- `v2` is the integration branch for 2.x work. Feature branches (`feat/...`) open pull requests into `v2`. A release merges `v2` into `main` through a pull request and tags `main`, for example `v2.1.0`.
+- Patch fixes can ship as `v2.0.x` tags from `main`.

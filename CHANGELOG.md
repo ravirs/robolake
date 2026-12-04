@@ -2,7 +2,15 @@
 
 All notable changes to RoboLake are documented here. The project uses [semantic versioning](https://semver.org/).
 
-## [Unreleased] - v2 development
+## [2.0.0] - 2026-12-04
+
+Validation rules are now versioned and can be re-run on stored episodes, seven new checks catch timing and motion faults, and `robolake diff` with the viewer's **Changes** panel shows how two dataset versions differ.
+
+### Upgrading from 1.x
+
+- Local catalogs (`.robolake/`) created by 1.x can't be opened. Choose a new directory with `--root`, or move the old catalog aside and import again.
+- A correction now replaces its parent even when the correction fails validation, and each recording can have only one correction. To fix a failed correction, correct the correction.
+- Version manifests now include `rules_version`, and each entry includes `validation_sha256`.
 
 ### Changed
 
