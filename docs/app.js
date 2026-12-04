@@ -9,6 +9,7 @@ const ids = [
   "showcase", "explorer", "site-nav", "architecture", "repository-link", "inspect-before", "inspect-after",
   "before-skew", "after-skew", "before-count", "after-count", "case-tolerance", "case-camera",
   "camera-checksum", "correction", "correction-reason", "inspect-parent",
+  "changes", "compare", "changes-headline", "change-list",
 ];
 const el = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
 const pages = document.documentElement.dataset.mode === "pages";
@@ -17,10 +18,11 @@ const paths = {
   version: (id) => pages ? "data/versions/" + id + ".json" : "/api/versions/" + id,
   episode: (id) => pages ? "data/episodes/" + id + ".json" : "/api/episodes/" + id,
   media: (id) => pages ? "data/media/" + id + ".mp4" : "/media/" + id,
+  diff: (from, to) => pages ? "data/diffs/" + from + "-" + to + ".json" : "/api/diff/" + from + "/" + to,
 };
 const state = {
   catalog: [], collection: null, caseStudy: null, episodes: [], splits: new Map(),
-  filter: "all", selected: null, record: null, step: 0, versionRequest: 0, episodeRequest: 0,
+  filter: "all", selected: null, record: null, step: 0, versionRequest: 0, episodeRequest: 0, diffRequest: 0,
 };
 const video = el.video;
 const publishedVideos = new Map();
@@ -66,6 +68,10 @@ function mediaNotice(message) {
   el["media-message"].hidden = !message;
 }
 
+function versionLabel(version) {
+  return version.label ?? version.id.slice(0, 12);
+}
+
 function episodeName(number) {
   return "Episode " + String(number).padStart(4, "0");
 }
@@ -86,7 +92,7 @@ async function chooseCollection() {
   state.collection = state.catalog.find((item) => item.id === el.dataset.value);
   state.filter = "all";
   updateFilters();
-  const versions = state.collection.versions.map((item) => new Option(item.label ?? item.id.slice(0, 12), item.id));
+  const versions = state.collection.versions.map((item) => new Option(versionLabel(item), item.id));
   el.version.replaceChildren(...versions, new Option("All ingested", ""));
   if (state.caseStudy) el.version.value = state.caseStudy.before.version;
   await chooseVersion(state.caseStudy?.before.episode);
@@ -116,7 +122,62 @@ async function chooseVersion(episodeId = state.selected) {
     el.manifest.removeAttribute("download");
     el.manifest.setAttribute("aria-disabled", "true");
   }
-  await selectVisibleEpisode(episodeId);
+  await Promise.all([selectVisibleEpisode(episodeId), renderChanges(id)]);
+}
+
+async function renderChanges(versionId) {
+  const versions = state.collection.versions;
+  const others = versions.filter((item) => item.id !== versionId);
+  el.changes.hidden = !versionId || !others.length;
+  if (el.changes.hidden) {
+    state.diffRequest++;
+    return;
+  }
+  // Versions are listed newest first, so the default comparison is the next older one.
+  const older = versions[versions.findIndex((item) => item.id === versionId) + 1];
+  el.compare.replaceChildren(new Option("None", ""), ...others.map((item) => new Option(versionLabel(item), item.id)));
+  el.compare.value = older?.id ?? "";
+  await loadChanges(older ? "" : "This is the earliest version. Choose another version to compare with.");
+}
+
+async function loadChanges(emptyMessage = "") {
+  const request = ++state.diffRequest;
+  el["change-list"].replaceChildren();
+  if (!el.compare.value) {
+    el["changes-headline"].textContent = emptyMessage || "Choose a version to compare with.";
+    return;
+  }
+  el["changes-headline"].textContent = "Comparing versions…";
+  let diff;
+  try {
+    diff = await getJson(paths.diff(el.compare.value, el.version.value));
+  } catch {
+    if (request === state.diffRequest) el["changes-headline"].textContent = "Could not load this comparison.";
+    return;
+  }
+  if (request !== state.diffRequest) return;
+  const rules = diff.from.rules_version === diff.to.rules_version
+    ? "" : " · rules v" + diff.from.rules_version + " → v" + diff.to.rules_version;
+  el["changes-headline"].textContent = diff.headline + rules;
+  const rows = diff.changes.map((change) => {
+    const episodeId = change.after?.id;
+    const row = element(episodeId ? "button" : "div", "", "change-row");
+    if (episodeId) {
+      row.type = "button";
+      row.addEventListener("click", () => {
+        state.filter = "all";
+        updateFilters();
+        selectEpisode(episodeId).catch(reportError);
+      });
+    }
+    row.append(element("span", episodeName(change.episode), "change-episode"),
+      element("span", change.description, "change-detail"));
+    const item = document.createElement("li");
+    item.append(row);
+    return item;
+  });
+  if (!rows.length) rows.push(element("li", "No episode changed.", "no-changes"));
+  el["change-list"].replaceChildren(...rows);
 }
 
 function visibleEpisodes() {
@@ -392,6 +453,7 @@ function renderShowcase(caseStudy) {
 
 el.dataset.addEventListener("change", () => chooseCollection().catch(reportError));
 el.version.addEventListener("change", () => chooseVersion().catch(reportError));
+el.compare.addEventListener("change", () => loadChanges().catch(reportError));
 el["inspect-parent"].addEventListener("click", () => {
   inspectSnapshot(state.caseStudy?.before.version ?? "", state.record.correction.parent_id).catch(reportError);
 });
