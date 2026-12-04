@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .catalog import Catalog, CatalogError, canonical_json
+from .diff import compare
 
 WEB = Path(__file__).with_name("web")
 STATIC = {
@@ -51,6 +52,9 @@ class Viewer(BaseHTTPRequestHandler):
                 self.send_json(self.catalog.index(), head)
             elif path.startswith("/api/episodes/"):
                 self.send_json(self.catalog.recording(path.rsplit("/", 1)[1]), head)
+            elif path.startswith("/api/diff/") and path.count("/") == 4:
+                old, new = path.rsplit("/", 2)[1:]
+                self.send_json(compare(self.catalog, old, new), head)
             elif path.startswith("/api/versions/"):
                 self.send_json(self.catalog.version(path.rsplit("/", 1)[1]), head)
             elif path.startswith(("/objects/", "/media/")):

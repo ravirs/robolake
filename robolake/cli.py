@@ -6,6 +6,7 @@ from pathlib import Path
 from .aloha import import_aloha
 from .catalog import DATASETS, Catalog, CatalogError
 from .demo import load_demo, repair_demo
+from .diff import compare, render
 from .pages import build_pages
 from .server import serve
 
@@ -35,6 +36,10 @@ def main(argv: list[str] | None = None) -> int:
     revalidate.add_argument("dataset", choices=DATASETS)
     manifest = commands.add_parser("manifest", help="Print a pinned dataset manifest")
     manifest.add_argument("version")
+    diff = commands.add_parser("diff", help="Show how one dataset version differs from another")
+    diff.add_argument("old", metavar="OLD_VERSION")
+    diff.add_argument("new", metavar="NEW_VERSION")
+    diff.add_argument("--json", action="store_true", help="Print the comparison as JSON")
     verify = commands.add_parser("verify", help="Check the checksums of a dataset version and its assets")
     verify.add_argument("version")
     pages = commands.add_parser("export-pages", help="Build the static synthetic demo for GitHub Pages")
@@ -70,6 +75,9 @@ def main(argv: list[str] | None = None) -> int:
                       f"{counts['quarantined']} quarantined recordings in {args.dataset}")
             case "manifest":
                 print(json.dumps(catalog.version(args.version), indent=2))
+            case "diff":
+                comparison = compare(catalog, args.old, args.new)
+                print(json.dumps(comparison, indent=2, ensure_ascii=False) if args.json else render(comparison))
             case "verify":
                 print(f"Verified {catalog.verify(args.version)} objects for version {args.version}")
     except (CatalogError, OSError, ValueError) as exc:

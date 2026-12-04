@@ -51,7 +51,7 @@ The first four findings were reproduced with scripts against v1.0.0.
    - Pixel-level duplicate frames. This needs decoded video; `stale_state` covers frozen robot signals.
    - Gripper saturation. This needs each channel's role (arm joint or gripper) in the episode schema.
    - A maximum episode length. This needs a per-task limit from the source.
-3. **Version diff.** `robolake diff V1 V2` and a viewer panel show episodes that were added, removed, corrected, moved between quarantine and membership, or moved between splits.
+3. **Done.** **Version diff.** `robolake diff V1 V2` and a viewer panel show episodes that were added, removed, corrected, moved between quarantine and membership, or moved between splits.
 4. **Quarantine triage.** Show counts by rule, sort episodes by severity, and attach reviewer notes (for example "accept" or "needs re-record") to an episode.
 5. **Version-pinned LeRobot export.** `robolake export VERSION --format lerobot` meets the PRD's "retrieve export by version" requirement.
 6. **Viewer usability:**

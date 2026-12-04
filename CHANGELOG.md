@@ -21,11 +21,13 @@ All notable changes to RoboLake are documented here. The project uses [semantic 
 
 ### Added
 
+- `python -m robolake diff OLD NEW` compares two versions of a dataset by source episode and reports added, removed, corrected, reverted, newly validated, newly quarantined, re-reasoned, and re-split episodes. `--json` prints the full comparison.
+- The viewer has a **Changes** panel that compares the selected version with the next older one by default, or with any other version. Clicking a change opens that episode. The local server serves comparisons at `/api/diff/OLD/NEW`, and the Pages export includes both directions for the demo versions.
 - Seven validation rules, each tested with a synthetic fault: `fps_mismatch`, `step_gap`, `frame_gap`, `stale_state`, `idle_episode`, `short_episode`, and `speed_limit` (when the source declares limits). The README lists every rule and its threshold.
 - The synthetic sample declares speed limits of 1.5 per second for the arms and 4.0 per second for the grippers, about twice their fastest motion.
 - `python -m robolake revalidate DATASET` applies the current rules to every stored recording.
 - GitHub Actions CI runs the tests on Python 3.11 to 3.14 and checks that `docs/` matches a fresh `export-pages` build.
-- 22 new tests covering rules versions, publish membership, corrections, catalog format, and each validation rule.
+- 32 new tests covering rules versions, publish membership, corrections, catalog format, each validation rule, version comparison, the `diff` command, the local server's comparison endpoint, and the Pages export.
 
 ## [1.0.0] - 2026-12-04
 

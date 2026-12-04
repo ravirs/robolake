@@ -5,7 +5,7 @@ RoboLake ingests robotics episodes, checks the alignment of camera frames and ro
 ## Demo walkthrough
 
 1. Click **Investigate timing fault**. Episode 0003 has a 40 ms clock offset against a 10 ms tolerance. Its camera and state and action data are available for review, and V1 has three validated episodes and one in quarantine.
-2. Click **See corrected version**. V2 applies the known offset correction, validates all four episodes, and retains the original camera checksum.
+2. Click **See corrected version**. V2 applies the known offset correction, validates all four episodes, and retains the original camera checksum. The **Changes** panel compares V2 with V1: one corrected episode, now validated, and three unchanged. Click a change to open that episode.
 3. Open **Correction lineage** to trace the repaired episode to its original record. Download either version’s **Dataset manifest** to inspect the checksummed episode membership.
 
 ```mermaid
@@ -89,9 +89,12 @@ python -m robolake catalog
 python -m robolake manifest VERSION_ID
 python -m robolake verify VERSION_ID
 python -m robolake revalidate demo
+python -m robolake diff OLD_VERSION NEW_VERSION
 ```
 
 Use the full version ID printed by ingestion or listed in the catalog. The viewer also offers the manifest as a JSON download. A manifest pins eligible episodes, group-based train and validation assignments, quarantine records, and the validation rules version. Each record points to its episode manifest, validation report, trajectory, and original assets by SHA-256. Repeating an import and publish with the same inputs returns the same version ID.
+
+`diff` compares two versions of a dataset one source episode at a time, so a corrected recording is matched with the recording it replaced. It lists each episode that was added, removed, corrected, newly validated, newly quarantined, quarantined for different reasons, or moved between splits, and it uses the validation reports each version pinned. Add `--json` for machine-readable output. The viewer's **Changes** panel shows the same comparison, by default against the next older version.
 
 When the validation rules change, `revalidate` applies them to every stored recording, and the next `publish` creates a version under the new rules. Earlier versions keep the reports they were published with.
 
