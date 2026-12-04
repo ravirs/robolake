@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v
+
+  pages:
+    name: Pages demo matches the source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Rebuild the demo into a clean directory
+        run: python -m robolake export-pages --output "$RUNNER_TEMP/pages" --repository ravirs/robolake
+      - name: Compare with the committed docs/
+        run: |
+          if ! diff -r --exclude=PRD.md docs "$RUNNER_TEMP/pages"; then
+            echo "::error::docs/ is out of date. Run: python -m robolake export-pages --output docs --repository ravirs/robolake"
+            exit 1
+          fi

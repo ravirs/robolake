@@ -1,8 +1,8 @@
 import math
 from dataclasses import dataclass, field
 
-SCHEMA_VERSION = 1
-RULES_VERSION = 1
+SCHEMA_VERSION = 2
+RULES_VERSION = 2
 ALIGNMENT_TOLERANCE_US = 10_000
 
 
@@ -78,7 +78,11 @@ def validate(episode: Episode) -> dict:
         issue("nonfinite_signal", "The state or action stream contains missing or nonfinite values.")
     if episode.action_bounds is not None:
         low, high = episode.action_bounds
-        if any(value is not None and not low <= value <= high for step in steps for value in step.action):
+        if any(
+            value is not None and math.isfinite(value) and not low <= value <= high
+            for step in steps
+            for value in step.action
+        ):
             issue("action_bounds", "An action is outside the source's declared bounds.")
 
     camera = episode.camera

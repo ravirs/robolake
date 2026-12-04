@@ -23,21 +23,21 @@ The first four findings were reproduced with scripts against v1.0.0.
 
 | # | Severity | Finding | Fix |
 | --- | --- | --- | --- |
-| 1 | High | **Changing `RULES_VERSION` breaks re-ingest.** The validation report is stored inside the episode manifest. When a rule is added and the same episode is ingested again, ingest raises "conflicts with its existing source identity." Every new validation rule depends on this fix. | Store validation reports separately, keyed by `(episode_id, rules_version)`. A version pins the rules version it used. Add a `revalidate` command. |
-| 2 | High | **One source episode can appear twice in a published version.** If two revisions of the same episode are ingested without a correction link, both are published as training members in the same group. | `publish` keeps one member per group. It either requires an explicit supersession or uses the newest revision and records why. |
-| 3 | Low | **A failed correction leaves two quarantine entries** for one physical episode (the original and the failed fix). | Mark a failed correction as superseding its parent in quarantine, or group quarantine entries by episode group. |
-| 4 | Low | **A NaN action fires two rules** (`nonfinite_signal` and `action_bounds`). | Skip non-finite values in the bounds check. |
+| 1 | High | **Done in v2.** **Changing `RULES_VERSION` breaks re-ingest.** The validation report is stored inside the episode manifest. When a rule is added and the same episode is ingested again, ingest raises "conflicts with its existing source identity." Every new validation rule depends on this fix. | Store validation reports separately, keyed by `(episode_id, rules_version)`. A version pins the rules version it used. Add a `revalidate` command. |
+| 2 | High | **Done in v2.** **One source episode can appear twice in a published version.** If two revisions of the same episode are ingested without a correction link, both are published as training members in the same group. | `publish` keeps one member per group. It either requires an explicit supersession or uses the newest revision and records why. |
+| 3 | Low | **Done in v2.** **A failed correction leaves two quarantine entries** for one physical episode (the original and the failed fix). | Mark a failed correction as superseding its parent in quarantine, or group quarantine entries by episode group. |
+| 4 | Low | **Done in v2.** **A NaN action fires two rules** (`nonfinite_signal` and `action_bounds`). | Skip non-finite values in the bounds check. |
 | 5 | Medium | **ALOHA downloads are pinned by revision, not by checksum.** A changed or corrupted CDN response with the right length would be accepted. | Pin the expected SHA-256 of each fetched file and check it after download. |
 | 6 | Low | **Orphaned objects.** A failed or conflicting ingest still writes its manifest and trajectory objects. Nothing removes unreferenced objects. | Add a `gc` command that keeps everything reachable from the episode, version, and supersession tables. |
 | 7 | Low | `demo --serve` always binds to `127.0.0.1` and doesn't accept `--host`, unlike `serve`. | Add `--host`. |
 | 8 | Low | The chart uses `Math.min(...values)`, which overflows the call stack on very long episodes (more than about 100k samples). | Use a loop or `reduce`. |
 | 9 | Medium | **Test coverage is thin.** The 4 tests cover the clock-skew rule only. The other 9 rules, the HTTP server, the CLI, and Pages export are untested. | Add one fixture per rule, plus server, CLI, and export-determinism tests. |
-| 10 | Medium | **`docs/` is a committed build output** copied from `robolake/web/`. It can drift from the source without anyone noticing. | Add a CI job that runs `export-pages` and fails if `docs/` differs. |
+| 10 | Medium | **Done in v2.** **`docs/` is a committed build output** copied from `robolake/web/`. It can drift from the source without anyone noticing. | Add a CI job that runs `export-pages` and fails if `docs/` differs. |
 | 11 | Medium | **The project has no license.** The README attributes ALOHA (MIT), but RoboLake's own code is unlicensed. | Choose and add a `LICENSE`. |
 
 ## Housekeeping
 
-- Add GitHub Actions to run the tests on Python 3.11 to 3.14 and check that `docs/` is up to date.
+- **Done in v2.** Add GitHub Actions to run the tests on Python 3.11 to 3.14 and check that `docs/` is up to date.
 - Add `robolake --version` and `robolake.__version__`, both read from package metadata.
 - Add Pages metadata: a description, Open Graph and social card tags, and a favicon.
 - Add `CONTRIBUTING.md` with the regeneration steps for `docs/`.
@@ -46,7 +46,7 @@ The first four findings were reproduced with scripts against v1.0.0.
 
 ### v2.0: Trustworthy versions (proposed scope)
 
-1. **Rule versioning and `revalidate`** (fixes #1). Re-run new rules over existing episodes without changing their identity, and publish a new version that records which rules it used.
+1. **Done.** **Rule versioning and `revalidate`** (fixes #1). Re-run new rules over existing episodes without changing their identity, and publish a new version that records which rules it used.
 2. **New validation rules**, each with a synthetic fixture:
    - Dropped frames or timestamp gaps
    - Duplicate frames
