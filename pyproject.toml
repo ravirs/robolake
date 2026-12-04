@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robolake-local"
+version = "1.0.0"
+description = "Local multimodal robotics dataset ingestion and replay"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+aloha = ["av>=15,<20", "pyarrow>=19,<25"]
+
+[project.scripts]
+robolake = "robolake.cli:main"
+
+[tool.setuptools]
+packages = ["robolake"]
+
+[tool.setuptools.package-data]
+robolake = ["web/*", "fixtures/*.mp4"]

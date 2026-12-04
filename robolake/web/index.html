@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>RoboLake · Episode explorer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>RoboLake</div>
+    <nav class="site-nav" id="site-nav" aria-label="Demo navigation" hidden>
+      <a href="#explorer">Explorer</a>
+      <a href="#architecture">Architecture</a>
+      <a id="repository-link" hidden>GitHub</a>
+    </nav>
+    <span class="workspace-label"><span aria-hidden="true"></span>Local workspace</span>
+  </header>
+  <main class="shell">
+    <section class="showcase" id="showcase" hidden>
+      <div>
+        <h1>Reliable data for robot learning</h1>
+        <p>RoboLake aligns camera footage with robot signals, catches timing faults, and publishes traceable datasets for policy training.</p>
+        <div class="showcase-actions">
+          <button type="button" id="inspect-before">Investigate timing fault</button>
+          <button type="button" id="inspect-after">See corrected version</button>
+        </div>
+      </div>
+      <section class="case-card" aria-label="Camera timing comparison">
+        <header>
+          <h2>Camera timing incident</h2>
+          <p>Synthetic cube transfer</p>
+        </header>
+        <dl class="case-metrics">
+          <div><dt>V1 · Timing fault</dt><dd class="caution" id="before-skew"></dd><dd class="case-count" id="before-count"></dd></div>
+          <div><dt>V2 · Corrected</dt><dd class="positive" id="after-skew"></dd><dd class="case-count" id="after-count"></dd></div>
+        </dl>
+        <p class="case-tolerance">
+          <span>Alignment tolerance <strong id="case-tolerance"></strong></span>
+          <span>Shared camera SHA-256 <strong id="case-camera"></strong></span>
+        </p>
+      </section>
+    </section>
+    <div class="page-head" id="explorer" tabindex="-1">
+      <h1 class="explorer-title">Episode explorer</h1>
+      <div class="selectors" id="selectors" hidden>
+        <label>Dataset<select id="dataset" aria-label="Dataset"></select></label>
+        <label>Version<select id="version" aria-label="Dataset version"></select></label>
+      </div>
+    </div>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <div id="workspace" hidden>
+      <section class="summary" aria-label="Dataset summary">
+        <div><span>Episodes</span><strong id="count-all">0</strong></div>
+        <div><span>Validated</span><strong class="positive" id="count-valid">0</strong></div>
+        <div><span>Quarantined</span><strong class="caution" id="count-bad">0</strong></div>
+        <div class="manifest-cell"><span>Dataset manifest</span><a id="manifest">JSON <span aria-hidden="true">↗</span></a></div>
+      </section>
+      <div class="workbench">
+        <aside class="panel episode-library" aria-label="Episodes">
+          <h2>Episodes</h2>
+          <div id="filters" class="filters" aria-label="Filter episodes">
+            <button type="button" data-status="all" aria-pressed="true">All</button>
+            <button type="button" data-status="validated" aria-pressed="false">Valid</button>
+            <button type="button" data-status="quarantined" aria-pressed="false">Quarantine</button>
+          </div>
+          <ul id="episode-list" class="episode-list"></ul>
+        </aside>
+        <section id="recording" class="recording" aria-label="Selected episode" hidden>
+          <header class="recording-head">
+            <div>
+              <h2 id="episode-name"></h2>
+              <p id="episode-task"></p>
+            </div>
+            <span id="episode-status" class="status-label"></span>
+          </header>
+          <div class="recording-grid">
+            <section class="panel camera-panel">
+              <header class="panel-head"><h3>Camera replay</h3><span id="camera-rate" class="mono"></span></header>
+              <div class="video-frame">
+                <video id="video" playsinline muted preload="metadata" aria-label="Episode camera footage"></video>
+                <div id="media-message" class="media-message" hidden></div>
+              </div>
+              <div class="transport">
+                <button id="play" type="button" aria-label="Play episode" title="Play episode"></button>
+                <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Episode timeline">
+                <output id="time" for="scrub" class="mono"></output>
+              </div>
+            </section>
+            <section class="panel quality-panel">
+              <header class="panel-head"><h3>Validation</h3><span id="rule-version" class="mono"></span></header>
+              <dl class="facts">
+                <div><dt>Maximum skew</dt><dd id="max-skew"></dd></div>
+                <div><dt>Skew tolerance</dt><dd id="tolerance"></dd></div>
+                <div><dt>Frames / steps</dt><dd id="frame-count"></dd></div>
+                <div><dt>Split</dt><dd id="episode-split"></dd></div>
+              </dl>
+              <ul id="validation-issues" class="validation-issues" hidden></ul>
+              <div class="source">
+                <h3>Provenance</h3>
+                <dl class="facts">
+                  <div><dt>Robot</dt><dd id="robot"></dd></div>
+                  <div><dt>Source revision</dt><dd id="revision" class="mono"></dd></div>
+                  <div><dt>Camera SHA-256</dt><dd id="camera-checksum" class="mono"></dd></div>
+                </dl>
+              </div>
+              <section class="correction" id="correction" hidden>
+                <h3>Correction lineage</h3>
+                <p id="correction-reason"></p>
+                <button type="button" id="inspect-parent">View original episode</button>
+              </section>
+            </section>
+          </div>
+          <section class="panel signals-panel">
+            <header class="panel-head chart-head">
+              <h3>State &amp; action</h3>
+              <label>Channel<select id="channel" aria-label="Signal channel"></select></label>
+            </header>
+            <div class="legend">
+              <span class="state-series">State <strong id="state-value" class="mono"></strong></span>
+              <span class="action-series">Action <strong id="action-value" class="mono"></strong></span>
+              <span class="frame-counter mono" id="frame-counter"></span>
+            </div>
+            <canvas id="chart" aria-label="Robot state and action over the selected episode"></canvas>
+          </section>
+        </section>
+      </div>
+    </div>
+    <section class="architecture" id="architecture" aria-labelledby="architecture-title" hidden>
+      <h2 id="architecture-title">How RoboLake works</h2>
+      <ol class="pipeline">
+        <li><h3>Ingest</h3><p>Hash raw camera and trajectory assets and record the episode’s source.</p></li>
+        <li><h3>Validate</h3><p>Check frame timing and action shape, then quarantine episodes with failed checks.</p></li>
+        <li><h3>Version</h3><p>Publish an immutable manifest with episode membership and correction lineage.</p></li>
+        <li><h3>Serve</h3><p>Export verified snapshots and synchronized replay for the browser.</p></li>
+      </ol>
+    </section>
+  </main>
+</body>
+</html>
