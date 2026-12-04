@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 from .catalog import Catalog, canonical_json
 from .demo import load_demo, repair_demo
+from .diff import compare
 from .server import WEB
 
 
@@ -54,6 +55,8 @@ def build_pages(output: Path, repository: str | None = None) -> None:
         for version in (before, after):
             catalog.verify(version["id"])
             write_json(data / "versions" / f'{version["id"]}.json', catalog.version(version["id"]))
+        for old, new in ((before, after), (after, before)):
+            write_json(data / "diffs" / f'{old["id"]}-{new["id"]}.json', compare(catalog, old["id"], new["id"]))
         for episode in collections[0]["episodes"]:
             record = catalog.recording(episode["id"])
             write_json(data / "episodes" / f'{episode["id"]}.json', record)
