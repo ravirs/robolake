@@ -47,13 +47,10 @@ The first four findings were reproduced with scripts against v1.0.0.
 ### v2.0: Trustworthy versions (proposed scope)
 
 1. **Done.** **Rule versioning and `revalidate`** (fixes #1). Re-run new rules over existing episodes without changing their identity, and publish a new version that records which rules it used.
-2. **New validation rules**, each with a synthetic fixture:
-   - Dropped frames or timestamp gaps
-   - Duplicate frames
-   - Joint velocity or jerk spikes
-   - Gripper saturation
-   - Idle or static episodes
-   - Episodes that are too short or too long
+2. **Done.** **New validation rules**, each with a synthetic fixture. Rules version 3 adds `fps_mismatch`, `step_gap`, `frame_gap`, `stale_state`, `idle_episode`, `short_episode`, and `speed_limit`. Still open:
+   - Pixel-level duplicate frames. This needs decoded video; `stale_state` covers frozen robot signals.
+   - Gripper saturation. This needs each channel's role (arm joint or gripper) in the episode schema.
+   - A maximum episode length. This needs a per-task limit from the source.
 3. **Version diff.** `robolake diff V1 V2` and a viewer panel show episodes that were added, removed, corrected, moved between quarantine and membership, or moved between splits.
 4. **Quarantine triage.** Show counts by rule, sort episodes by severity, and attach reviewer notes (for example "accept" or "needs re-record") to an episode.
 5. **Version-pinned LeRobot export.** `robolake export VERSION --format lerobot` meets the PRD's "retrieve export by version" requirement.

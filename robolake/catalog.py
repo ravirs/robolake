@@ -14,7 +14,8 @@ from .episode import SCHEMA_VERSION, Asset, Camera, Episode, Step, validate
 
 SHA256 = re.compile(r"[a-f0-9]{64}")
 DATASETS = {"demo": "Synthetic cube transfer", "aloha": "ALOHA cube transfer"}
-CATALOG_FORMAT = 2
+# Bump whenever stored episode manifests change shape.
+CATALOG_FORMAT = 3
 
 
 class CatalogError(Exception):
@@ -65,6 +66,7 @@ def stored_episode(manifest: dict, steps: list[dict]) -> Episode:
             clock_offset_us=camera["clock_offset_us"],
         ),
         action_bounds=None if bounds is None else (bounds[0], bounds[1]),
+        speed_limits=None if manifest["speed_limits"] is None else tuple(manifest["speed_limits"]),
     )
 
 
@@ -82,7 +84,8 @@ class Catalog:
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'episodes'"
             ).fetchone() and db.execute("SELECT 1 FROM episodes LIMIT 1").fetchone():
                 raise CatalogError(
-                    f"The catalog in {self.root} was created by RoboLake 1.x and can't be upgraded in place. "
+                    f"The catalog in {self.root} was created by an earlier version of RoboLake "
+                    f"(format {catalog_format}) and can't be upgraded in place. "
                     "Choose a new directory with --root, or move this one aside and import again."
                 )
             db.executescript("""
@@ -205,6 +208,7 @@ class Catalog:
             "trajectory": asdict(trajectory),
             "camera": asdict(episode.camera) if episode.camera else None,
             "action_bounds": episode.action_bounds,
+            "speed_limits": episode.speed_limits,
             "raw_assets": {name: asdict(asset) for name, asset in episode.raw_assets.items()},
         }
         with self.connection() as db:
